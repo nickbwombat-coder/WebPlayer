@@ -1,16 +1,27 @@
-body.webplayer-active:has(video[data-custom-player-active="true"]) .ytp-chrome-top,
-body.webplayer-active:has(video[data-custom-player-active="true"]) .ytp-chrome-bottom,
-body.webplayer-active:has(video[data-custom-player-active="true"]) .ytp-progress-bar-container,
-body.webplayer-active:has(video[data-custom-player-active="true"]) .ytp-gradient-bottom,
-body.webplayer-active:has(video[data-custom-player-active="true"]) .ytp-gradient-top,
-body.webplayer-active:has(video[data-custom-player-active="true"]) .ytp-iv-video-content,
-body.webplayer-active:has(video[data-custom-player-active="true"]) ytm-custom-control,
-body.webplayer-active:has(video[data-custom-player-active="true"]) ytm-player-overlay-container,
-body.webplayer-active:has(video[data-custom-player-active="true"]) ytm-mobile-video-player-overlay,
-body.webplayer-active:has(video[data-custom-player-active="true"]) .ytp-settings-menu,
-body.webplayer-active:has(video[data-custom-player-active="true"]) .ytp-popup {
+.html5-video-player:has(video[data-custom-player-active="true"]) .ytp-chrome-top,
+.html5-video-player:has(video[data-custom-player-active="true"]) .ytp-chrome-bottom,
+.html5-video-player:has(video[data-custom-player-active="true"]) .ytp-progress-bar-container,
+.html5-video-player:has(video[data-custom-player-active="true"]) .ytp-gradient-bottom,
+.html5-video-player:has(video[data-custom-player-active="true"]) .ytp-gradient-top,
+.html5-video-player:has(video[data-custom-player-active="true"]) .ytp-iv-video-content,
+.html5-video-player:has(video[data-custom-player-active="true"]) .ytp-settings-menu,
+.html5-video-player:has(video[data-custom-player-active="true"]) .ytp-popup,
+:is(ytm-player, #player-container-id, #player, body.webplayer-active):has(video[data-custom-player-active="true"]) ytm-custom-control,
+:is(ytm-player, #player-container-id, #player, body.webplayer-active):has(video[data-custom-player-active="true"]) ytm-player-overlay-container,
+:is(ytm-player, #player-container-id, #player, body.webplayer-active):has(video[data-custom-player-active="true"]) ytm-mobile-video-player-overlay,
+:is(ytm-player, #player-container-id, #player, body.webplayer-active):has(video[data-custom-player-active="true"]) .player-controls-content,
+:is(ytm-player, #player-container-id, #player, body.webplayer-active):has(video[data-custom-player-active="true"]) .player-controls-top,
+:is(ytm-player, #player-container-id, #player, body.webplayer-active):has(video[data-custom-player-active="true"]) .player-controls-bottom {
     display: none !important;
     opacity: 0 !important;
     pointer-events: none !important;
     visibility: hidden !important;
+}
+
+:is(:fullscreen, :-webkit-full-screen) video[data-custom-player-active="true"]:not(.html5-main-video) {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain !important;
 }

@@ -46,30 +46,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const themeCloseBtn   = document.getElementById("theme-close-btn");
     const themeBtns       = document.querySelectorAll(".theme-btn");
 
-    // Fixed mobile sheets must escape the transformed and horizontally scrolling controls
-    // while remaining inside the fullscreen subtree.
-    const mobileSheetMedia = window.matchMedia("(max-width: 500px)");
-    const mobileSheetHomes = new Map([speedPopover, themePopover].map(popover => [popover, {
-        parent: popover.parentNode,
-        nextSibling: popover.nextSibling
-    }]));
-    const syncMobileSheetPortal = () => {
-        for (const [popover, home] of mobileSheetHomes) {
-            if (mobileSheetMedia.matches && popover.parentNode !== container) {
-                container.appendChild(popover);
-            } else if (!mobileSheetMedia.matches && popover.parentNode === container) {
-                const nextSibling = home.nextSibling?.parentNode === home.parent ? home.nextSibling : null;
-                home.parent.insertBefore(popover, nextSibling);
-            }
-        }
-    };
-    syncMobileSheetPortal();
-    if (mobileSheetMedia.addEventListener) {
-        mobileSheetMedia.addEventListener("change", syncMobileSheetPortal);
-    } else {
-        mobileSheetMedia.addListener(syncMobileSheetPortal);
-    }
-
     const eqToggleBtn     = document.getElementById("eq-toggle-btn");
     const eqPopover       = document.getElementById("eq-popover");
     const eqCloseBtn      = document.getElementById("eq-close-btn");
@@ -88,6 +64,50 @@ document.addEventListener("DOMContentLoaded", async () => {
     const enhanceBrightness = document.getElementById("enhance-brightness");
     const enhancePresets  = document.querySelectorAll("#enhance-presets .eq-preset-pill");
     const sharpenMatrix   = document.getElementById("wp-sharpen-matrix");
+
+    const customControlsWrapper = document.getElementById("custom-controls");
+    const controlsRowEl = document.querySelector(".controls-row");
+    let updateScrollIndicator = () => {};
+
+    // Fixed mobile sheets must escape the transformed and horizontally scrolling controls
+    // while remaining inside the fullscreen subtree.
+    const mobileSheetMedia = window.matchMedia("(max-width: 500px)");
+    const compactControlsMedia = window.matchMedia("(max-width: 850px)");
+    const sheetCardPopovers = [speedPopover, themePopover, eqPopover, enhancePopover].filter(Boolean);
+    const compactDropdowns = [qualityDropdown, ccDropdown, audioDropdown].filter(Boolean);
+    const mobileSheetHomes = new Map([...sheetCardPopovers, ...compactDropdowns].map(el => [el, {
+        parent: el.parentNode,
+        nextSibling: el.nextSibling
+    }]));
+    const restoreToHome = (el, home) => {
+        const nextSibling = home.nextSibling?.parentNode === home.parent ? home.nextSibling : null;
+        if (el.parentNode !== home.parent) home.parent.insertBefore(el, nextSibling);
+    };
+    const syncMobileSheetPortal = () => {
+        for (const popover of sheetCardPopovers) {
+            const home = mobileSheetHomes.get(popover);
+            if (mobileSheetMedia.matches) {
+                if (popover.parentNode !== container) container.appendChild(popover);
+            } else if (compactControlsMedia.matches && customControlsWrapper) {
+                if (popover.parentNode !== customControlsWrapper) customControlsWrapper.appendChild(popover);
+            } else if (home) {
+                restoreToHome(popover, home);
+            }
+        }
+        for (const dropdown of compactDropdowns) {
+            const home = mobileSheetHomes.get(dropdown);
+            if (compactControlsMedia.matches && customControlsWrapper) {
+                if (dropdown.parentNode !== customControlsWrapper) customControlsWrapper.appendChild(dropdown);
+            } else if (home) {
+                restoreToHome(dropdown, home);
+            }
+        }
+    };
+    syncMobileSheetPortal();
+    [mobileSheetMedia, compactControlsMedia].forEach(mq => {
+        if (mq.addEventListener) mq.addEventListener("change", syncMobileSheetPortal);
+        else mq.addListener(syncMobileSheetPortal);
+    });
 
     const shortcutsModal  = document.getElementById("shortcuts-modal");
     const shortcutsBtn    = document.getElementById("shortcuts-btn");
@@ -455,6 +475,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         qualityDropdown.querySelectorAll(".quality-option").forEach(btn => {
             btn.tabIndex = 0;
         });
+        requestAnimationFrame(updateScrollIndicator);
     }
 
     qualityDropdown.addEventListener("click", (e) => {
@@ -479,6 +500,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         qualityIcon.textContent = val === -1 ? "settings" : "hd";
         qualityDropdown.classList.remove("open");
+        qualityBtn.setAttribute("aria-expanded", "false");
     });
 
     function populateCC(tracks) {
@@ -506,6 +528,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         ccDropdown.querySelectorAll(".quality-option").forEach(btn => {
             btn.tabIndex = 0;
         });
+        requestAnimationFrame(updateScrollIndicator);
     }
 
     ccDropdown.addEventListener("click", (e) => {
@@ -535,6 +558,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         ccIcon.textContent = val === -1 ? "closed_caption_disabled" : "closed_caption";
         ccDropdown.classList.remove("open");
+        ccBtn.setAttribute("aria-expanded", "false");
     });
 
     function populateAudio(tracks, currentTrackId) {
@@ -556,6 +580,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         audioDropdown.querySelectorAll(".quality-option").forEach(btn => {
             btn.tabIndex = 0;
         });
+        requestAnimationFrame(updateScrollIndicator);
     }
 
     audioDropdown.addEventListener("click", (e) => {
@@ -584,34 +609,38 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         audioDropdown.classList.remove("open");
+        audioBtn.setAttribute("aria-expanded", "false");
     });
 
     qualityBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        qualityDropdown.classList.toggle("open");
-        ccDropdown.classList.remove("open");
-        audioDropdown.classList.remove("open");
-        qualityBtn.setAttribute("aria-expanded", qualityDropdown.classList.contains("open") ? "true" : "false");
-        ccBtn.setAttribute("aria-expanded", "false");
-        audioBtn.setAttribute("aria-expanded", "false");
+        const willOpen = !qualityDropdown.classList.contains("open");
+        closeAllPopovers();
+        if (willOpen) {
+            qualityDropdown.classList.add("open");
+            qualityBtn.setAttribute("aria-expanded", "true");
+        }
+        resetIdle();
     });
     ccBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        ccDropdown.classList.toggle("open");
-        qualityDropdown.classList.remove("open");
-        audioDropdown.classList.remove("open");
-        ccBtn.setAttribute("aria-expanded", ccDropdown.classList.contains("open") ? "true" : "false");
-        qualityBtn.setAttribute("aria-expanded", "false");
-        audioBtn.setAttribute("aria-expanded", "false");
+        const willOpen = !ccDropdown.classList.contains("open");
+        closeAllPopovers();
+        if (willOpen) {
+            ccDropdown.classList.add("open");
+            ccBtn.setAttribute("aria-expanded", "true");
+        }
+        resetIdle();
     });
     audioBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        audioDropdown.classList.toggle("open");
-        qualityDropdown.classList.remove("open");
-        ccDropdown.classList.remove("open");
-        audioBtn.setAttribute("aria-expanded", audioDropdown.classList.contains("open") ? "true" : "false");
-        qualityBtn.setAttribute("aria-expanded", "false");
-        ccBtn.setAttribute("aria-expanded", "false");
+        const willOpen = !audioDropdown.classList.contains("open");
+        closeAllPopovers();
+        if (willOpen) {
+            audioDropdown.classList.add("open");
+            audioBtn.setAttribute("aria-expanded", "true");
+        }
+        resetIdle();
     });
     // ── Theme ─────────────────────────────────────────────────────────────────
     const normalizeTheme = (t) => (t === "amethyst" ? "purple" : (t || "blue"));
@@ -952,13 +981,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     let skipSegments = [];
-    // Clear skippedIds when user seeks back so segments can re-skip
+    // Clear skippedIds when user seeks strictly before a segment so segments can re-skip
     player.addEventListener("seeking", () => {
         const t = player.currentTime;
         for (const seg of skipSegments) {
             const start = seg.segment?.[0] ?? seg.start;
             const segId = seg.UUID || start;
-            if (t < start && skippedIds.has(segId)) {
+            if (t < start - 1 && skippedIds.has(segId)) {
                 skippedIds.delete(segId);
             }
         }
@@ -1045,14 +1074,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 clearTimeout(_skipBadgeTimer);
                 clearTimeout(_skipTimeout);
                 window.__isSkipping = false;
-                // Bug 9: Remove segment from skippedIds so it can re-skip if user seeks back
-                for (const seg of skipSegments) {
-                    const start = seg.segment?.[0] ?? seg.start;
-                    if (Math.abs(start - _lastSkipStartTime) < 0.5) {
-                        skippedIds.delete(seg.UUID || start);
-                        break;
-                    }
-                }
+                // Keep segId in skippedIds so seeking back to start does not immediately re-skip
                 player.currentTime = _lastSkipStartTime;
                 _lastSkipStartTime = null;
                 skipBadge.classList.remove("showing");
@@ -1192,7 +1214,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
 
     progWrapper.addEventListener("pointermove", (e) => {
-        if (isDraggingProgress || !isFinite(player.duration) || player.duration === 0) {
+        if (e.pointerType === "touch" || isDraggingProgress || !isFinite(player.duration) || player.duration === 0) {
             seekPreview.classList.remove("visible"); return;
         }
         const rect = progWrapper.getBoundingClientRect();
@@ -1451,13 +1473,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     speedToggleBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const wasActive = speedPopover.classList.contains("active");
-        closeAllPopovers();
-        if (!wasActive) {
-            speedPopover.classList.add("active");
-            speedToggleBtn.setAttribute("aria-expanded", "true");
-        }
-        resetIdle();
+        togglePopoverCard(speedPopover, speedToggleBtn);
     });
 
     speedCloseBtn.addEventListener("click", () => {
@@ -1620,9 +1636,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, { passive: true });
 
     // Scroll indicator for mobile controls row (Bug #2 fix)
-    const controlsRowEl = document.querySelector('.controls-row');
     if (controlsRowEl) {
-        const updateScrollIndicator = () => {
+        updateScrollIndicator = () => {
             const hasOverflow = controlsRowEl.scrollWidth > controlsRowEl.clientWidth + 4;
             const nearEnd = controlsRowEl.scrollLeft + controlsRowEl.clientWidth >= controlsRowEl.scrollWidth - 2;
             const nearStart = controlsRowEl.scrollLeft <= 8;
@@ -1642,9 +1657,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         popoverEl.classList.add("closing");
         // Bug 1: Use a timeout fallback to prevent hanging in "closing" state
         // if prefers-reduced-motion is toggled mid-session or animation is skipped.
-        const cleanup = () => { popoverEl.classList.remove("active", "closing"); clearTimeout(fallback); };
-        const fallback = setTimeout(cleanup, 300);
-        popoverEl.addEventListener("animationend", cleanup, { once: true });
+        let fallback = null;
+        const cleanup = (e) => {
+            if (e && e.target !== popoverEl) return;
+            clearTimeout(fallback);
+            popoverEl.removeEventListener("animationend", cleanup);
+            popoverEl.classList.remove("active", "closing");
+        };
+        fallback = setTimeout(() => cleanup(), 300);
+        popoverEl.addEventListener("animationend", cleanup);
     };
 
     const closeAllPopovers = () => {
@@ -1664,15 +1685,20 @@ document.addEventListener("DOMContentLoaded", async () => {
         speedToggleBtn.setAttribute("aria-expanded", "false");
     };
 
-    themeToggleBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const wasActive = themePopover.classList.contains("active");
+    const togglePopoverCard = (popoverEl, toggleBtn) => {
+        const wasActive = popoverEl.classList.contains("active") && !popoverEl.classList.contains("closing");
         closeAllPopovers();
         if (!wasActive) {
-            themePopover.classList.add("active");
-            themeToggleBtn.setAttribute("aria-expanded", "true");
+            popoverEl.classList.remove("closing");
+            popoverEl.classList.add("active");
+            toggleBtn.setAttribute("aria-expanded", "true");
         }
         resetIdle();
+    };
+
+    themeToggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        togglePopoverCard(themePopover, themeToggleBtn);
     });
     themeCloseBtn.addEventListener("click", () => {
         closePopoverAnimated(themePopover);
@@ -1682,13 +1708,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     eqToggleBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const wasActive = eqPopover.classList.contains("active");
-        closeAllPopovers();
-        if (!wasActive) {
-            eqPopover.classList.add("active");
-            eqToggleBtn.setAttribute("aria-expanded", "true");
-        }
-        resetIdle();
+        togglePopoverCard(eqPopover, eqToggleBtn);
     });
     eqCloseBtn.addEventListener("click", () => {
         closePopoverAnimated(eqPopover);
@@ -1698,13 +1718,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     enhanceToggleBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const wasActive = enhancePopover.classList.contains("active");
-        closeAllPopovers();
-        if (!wasActive) {
-            enhancePopover.classList.add("active");
-            enhanceToggleBtn.setAttribute("aria-expanded", "true");
-        }
-        resetIdle();
+        togglePopoverCard(enhancePopover, enhanceToggleBtn);
     });
     enhanceCloseBtn.addEventListener("click", () => {
         closePopoverAnimated(enhancePopover);
@@ -1996,11 +2010,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         return { left: Math.max(20, saLeft + 10), right: Math.max(20, saRight + 10) };
     };
 
-    let startX = 0, startY = 0, lastY = 0, swipeDir = null;
+    let startX = 0, startY = 0, lastY = 0, swipeDir = null, startInVerticalMargin = false;
     let isPointerDown = false, lastTapTime = 0, tapTimeout, longPressTimer;
     // B7/U1: Track brightness for reset support
     let currentBrightness = 1.0, originalBrightness = 1.0, originalSpeed = 1.0;
+    let brightnessChangedByGesture = false;
     let isLongPressActive = false;
+
+    const computeSeekAmt = (absDiffX) => (
+        absDiffX < 60 ? 5 : Math.max(10, Math.min(60, Math.round(absDiffX / 80) * 10))
+    );
+    const isAnyPopoverOpen = () => (
+        eqPopover.classList.contains("active") ||
+        enhancePopover.classList.contains("active") ||
+        themePopover.classList.contains("active") ||
+        speedPopover.classList.contains("active") ||
+        qualityDropdown.classList.contains("open") ||
+        ccDropdown.classList.contains("open") ||
+        audioDropdown.classList.contains("open")
+    );
 
     gestureZone.addEventListener("contextmenu", e => e.preventDefault());
 
@@ -2018,6 +2046,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         isPointerDown = true;
         try { gestureZone.setPointerCapture(e.pointerId); } catch (_) {}
         startX = e.clientX; startY = e.clientY; lastY = e.clientY; swipeDir = null;
+        const _edgeRect = gestureZone.getBoundingClientRect();
+        const _minEdgePx = Math.min(36, _edgeRect.height * 0.15);
+        const _topPx = e.clientY - _edgeRect.top;
+        const _bottomPx = _edgeRect.bottom - e.clientY;
+        startInVerticalMargin = (_edgeRect.height > 0) && (_topPx < _minEdgePx || _bottomPx < _minEdgePx);
         clearTimeout(longPressTimer);
         longPressTimer = null;
         originalSpeed = player.playbackRate;
@@ -2038,16 +2071,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     gestureZone.addEventListener("pointermove", (e) => {
         if (!isPointerDown || isLongPressActive || e.pointerId !== _activePointerId) return;
-        // U6: Ignore gestures near screen edges (safe-area aware)
-        const _edgeRect = gestureZone.getBoundingClientRect();
-        const _yRatio = (e.clientY - _edgeRect.top) / _edgeRect.height;
-        const _topPx = e.clientY - _edgeRect.top;
-        const _bottomPx = _edgeRect.bottom - e.clientY;
-        const _minEdgePx = 48;
-        if (_topPx < _minEdgePx || _bottomPx < _minEdgePx || _yRatio < 0.12 || _yRatio > 0.88) return;
         const diffX = e.clientX - startX;
         const diffY = e.clientY - startY;
+        if (longPressTimer && Math.hypot(diffX, diffY) > 12) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+        }
         if (!swipeDir) {
+            if (startInVerticalMargin) return;
             // M4: 40px threshold reduces accidental swipes during casual touches or pinch-zoom drift
             if (Math.abs(diffX) > 40)      { swipeDir = "horizontal"; clearTimeout(longPressTimer); longPressTimer = null; }
             else if (Math.abs(diffY) > 40) { swipeDir = "vertical";   clearTimeout(longPressTimer); longPressTimer = null; }
@@ -2071,13 +2102,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                 showFeedback(`Vol: ${Math.round(player.volume * 100)}%`, "right");
             } else {
                 currentBrightness = Math.max(0.1, Math.min(2.5, currentBrightness - deltaY * 0.01));
-                updateEnhanceVal("brightness", currentBrightness);
+                brightnessChangedByGesture = true;
+                updateEnhanceVal("brightness", currentBrightness, true);
                 showFeedback(`Brightness: ${Math.round(currentBrightness * 100)}%`, "left");
             }
         }
         // U6: Live seek distance preview during horizontal swipe
         if (swipeDir === "horizontal") {
-            const seekAmt = Math.max(5, Math.min(60, Math.round(Math.abs(diffX) / 80) * 10));
+            const seekAmt = computeSeekAmt(Math.abs(diffX));
             const shift = diffX > 0 ? seekAmt : -seekAmt;
             showFeedback(`${shift > 0 ? "+" : ""}${shift}s`, shift > 0 ? "right" : "left");
         }
@@ -2098,7 +2130,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         // M5: Reset brightness filter on cancelled vertical gestures
         if (e.type === "pointercancel" && swipeDir === "vertical") {
             currentBrightness = originalBrightness;
-            updateEnhanceVal("brightness", currentBrightness);
+            updateEnhanceVal("brightness", currentBrightness, true);
             return;
         }
 
@@ -2122,8 +2154,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             // Bug 7: Ignore swipes that started near screen edges (safe-area aware)
             const _edge = _getEdgeExclusion();
             if (startX < _edge.left || startX > window.innerWidth - _edge.right) return;
-            // M5: Scale seek amount by swipe distance (10s per 80px, clamped 5–60s)
-            const seekAmt = Math.max(5, Math.min(60, Math.round(Math.abs(diffX) / 80) * 10));
+            // M5: Scale seek amount by swipe distance (5–60s)
+            const seekAmt = computeSeekAmt(Math.abs(diffX));
             const shift = diffX > 0 ? seekAmt : -seekAmt;
             if (!isFinite(player.duration)) return;
             player.currentTime = Math.max(0, Math.min(player.duration, player.currentTime + shift));
@@ -2137,6 +2169,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             const now = Date.now();
             if (now - lastTapTime < 250) { // Fast double tap threshold
                 clearTimeout(tapTimeout);
+                if (isAnyPopoverOpen()) {
+                    closeAllPopovers();
+                    resetIdle();
+                    lastTapTime = 0;
+                    return;
+                }
                 const rect = gestureZone.getBoundingClientRect();
 
                 // #5: Percentage-based ripple sizing
@@ -2152,9 +2190,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                 // BUG FIX: Double tap on sides targets seeking (or brightness reset on left), double tap in middle toggles Fullscreen
                 if (e.clientX < rect.left + rect.width * 0.30) {
-                    // Mobile M-S1: Double-tap left resets brightness if modified, otherwise seeks -10s
-                    if (currentBrightness !== 1.0) {
+                    // Mobile M-S1: Double-tap left resets swipe-adjusted brightness if modified, otherwise seeks -10s
+                    if (brightnessChangedByGesture && currentBrightness !== 1.0) {
                         currentBrightness = 1.0;
+                        brightnessChangedByGesture = false;
                         updateEnhanceVal("brightness", currentBrightness);
                         showFeedback("Brightness Reset", "left");
                     } else {
@@ -2195,6 +2234,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             } else {
                 lastTapTime = now;
                 tapTimeout = setTimeout(() => {
+                    if (isAnyPopoverOpen()) {
+                        closeAllPopovers();
+                        resetIdle();
+                        lastTapTime = 0;
+                        return;
+                    }
                     if (e.pointerType === "mouse") {
                         const wasPaused = player.paused;
                         wasPaused ? safePlay() : safePause();
@@ -2303,7 +2348,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // B6: Debounce enhancer storage writes during rapid slider dragging
     let _enhanceSaveTimer = null;
-    const updateEnhanceVal = (key, val) => {
+    const updateEnhanceVal = (key, val, fromGesture = false) => {
+        if (key === "brightness" && !fromGesture) brightnessChangedByGesture = false;
         enhanceState[key] = parseFloat(val);
         enhanceState.preset = null;
         syncEnhanceUI();
@@ -2322,6 +2368,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const presetName = btn.dataset.preset;
             const presetVals = ENHANCE_PRESETS[presetName];
             if (presetVals) {
+                brightnessChangedByGesture = false;
                 enhanceState = { ...presetVals, preset: presetName };
                 syncEnhanceUI();
                 applyEnhancements();
@@ -2336,6 +2383,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const enhanceResetBtn = document.getElementById("enhance-reset-btn");
     if (enhanceResetBtn) {
         enhanceResetBtn.addEventListener("click", () => {
+            brightnessChangedByGesture = false;
             enhanceState = { ...ENHANCE_PRESETS["reset"], preset: "reset" };
             syncEnhanceUI();
             applyEnhancements();
@@ -2395,8 +2443,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         sliders.forEach((s, i) => {
             const val = gains[i] ?? 0;
             s.value = val;
-            const label = s.parentElement?.querySelector("span:last-child");
-            if (label) label.textContent = val > 0 ? `+${val} dB` : ` dB`;
+            const label = s.parentElement?.querySelector(".eq-gain-label");
+            if (label) label.textContent = val > 0 ? `+${val} dB` : `${val} dB`;
         });
         updatePresetHighlight(name);
         saveEqSettings();
@@ -2477,6 +2525,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         divInput.setAttribute("aria-label", `EQ ${freq >= 1000 ? freq / 1000 + 'kHz' : freq + 'Hz'}`); // U7: Accessible label for screen readers
                         const divMark = document.createElement("div"); divMark.className = "eq-zero-mark";
                         const divGain = document.createElement("span");
+                        divGain.className = "eq-gain-label";
                         divGain.style.cssText = "font-size:0.65rem;color:var(--md-sys-color-primary);font-weight:600;font-variant-numeric:tabular-nums;min-width:28px;text-align:center;";
                         divGain.textContent = savedGain > 0 ? `+${savedGain} dB` : `${savedGain} dB`;
                         const divSpan = document.createElement("span"); divSpan.textContent = freq >= 1000 ? freq / 1000 + "k" : freq;
@@ -2517,7 +2566,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             preampLabel.textContent = "1.0";
             eqBandsContainer.querySelectorAll('input[type="range"]').forEach(s => {
                 s.value = 0;
-                const label = s.parentElement?.querySelector("span:last-child");
+                const label = s.parentElement?.querySelector(".eq-gain-label");
                 if (label) label.textContent = "0 dB";
             });
             updatePresetHighlight("Flat");
